@@ -54,9 +54,35 @@ jobs:
       - name: Build Android APK
         run: pnpm tauri android build --apk --target aarch64
 
+      - name: Sign APK with debug keystore
+        run: |
+          APK_PATH=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found in src-tauri/gen/android/app/build/outputs/apk" >&2
+            exit 1
+          fi
+          keytool -genkey -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -p -f 4 "$APK_PATH" nyx-ide-aligned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
+            --ks debug.keystore \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out nyx-ide-signed.apk \
+            nyx-ide-aligned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify nyx-ide-signed.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: nyx-ide-apk
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: nyx-ide-signed.apk
           if-no-files-found: error
