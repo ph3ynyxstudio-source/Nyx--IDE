@@ -1,9 +1,22 @@
 import React from "react";
 import { BuildStatus } from "../../services/mockGitHubService";
-import { GitHubLoginView } from "./GitHubLoginView";
+import { GithubRepo } from "../../services/githubApi";
+import { GitHubLoginView, GitHubLoginViewProps } from "./GitHubLoginView";
 import styles from "./GitHubPanel.module.css";
 
 export interface GitHubPanelProps {
+  isConnected: boolean;
+  login: Pick<
+    GitHubLoginViewProps,
+    "tokenInput" | "isLoading" | "errorMessage" | "onChangeTokenInput" | "onSubmit"
+  >;
+  userLogin: string | null;
+  repos: GithubRepo[];
+  selectedRepo: GithubRepo | null;
+  isLoadingRepos: boolean;
+  reposError: string | null;
+  onSelectRepo: (fullName: string) => void;
+  onDisconnect: () => void;
   commitMessage: string;
   onChangeCommitMessage: (msg: string) => void;
   buildStatus: BuildStatus;
@@ -11,37 +24,44 @@ export interface GitHubPanelProps {
   onCommit: () => void;
   onPush: () => void;
   onBuildApk: () => void;
-  isConnected: boolean;
-  onConnect: (token: string) => void;
-  onDisconnect: () => void;
 }
 
-export const GitHubPanel: React.FC<GitHubPanelProps> = ({
-  isConnected,
-  onConnect,
-  onDisconnect,
-  commitMessage,
-  onChangeCommitMessage,
-  buildStatus,
-  onPull,
-  onCommit,
-  onPush,
-  onBuildApk,
-}) => {
+export const GitHubPanel: React.FC<GitHubPanelProps> = (props) => {
+  const { isConnected, login, selectedRepo, repos, buildStatus } = props;
+
   if (!isConnected) {
-    return <GitHubLoginView onConnect={onConnect} />;
+    return <GitHubLoginView {...login} />;
   }
 
   return (
     <section className={styles.githubPanel} aria-label="Contrôle de version GitHub">
-      <button type="button" className={styles.logoutBtn} onClick={onDisconnect}>
-        Déconnexion
+      <button type="button" className={styles.logoutBtn} onClick={props.onDisconnect}>
+        {props.userLogin ? `@${props.userLogin} · Déconnexion` : "Déconnexion"}
       </button>
 
       <div className={styles.headerCard}>
         <div className={styles.repoInfo}>
-          <span className={styles.repoTitle}>Ph3yNyx / nyx-ide</span>
-          <span className={styles.branchName}>origin/main · HTTPS</span>
+          <select
+            className={styles.repoSelect}
+            value={selectedRepo?.fullName ?? ""}
+            onChange={(e) => props.onSelectRepo(e.target.value)}
+            disabled={props.isLoadingRepos || repos.length === 0}
+            aria-label="Dépôt cible"
+          >
+            {props.isLoadingRepos && <option value="">Chargement des dépôts…</option>}
+            {!props.isLoadingRepos && repos.length === 0 && (
+              <option value="">Aucun dépôt disponible</option>
+            )}
+            {repos.map((repo) => (
+              <option key={repo.id} value={repo.fullName}>
+                {repo.fullName}
+                {repo.isPrivate ? " 🔒" : ""}
+              </option>
+            ))}
+          </select>
+          <span className={styles.branchName}>
+            {selectedRepo ? `origin/${selectedRepo.defaultBranch} · HTTPS` : "Aucun dépôt sélectionné"}
+          </span>
         </div>
 
         <span className={styles.statusBadge}>
@@ -49,6 +69,12 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
           Status: {buildStatus}
         </span>
       </div>
+
+      {props.reposError && (
+        <p className={styles.errorText} role="alert">
+          {props.reposError}
+        </p>
+      )}
 
       <div className={styles.fieldGroup}>
         <label htmlFor="commit-message-input" className={styles.label}>
@@ -58,28 +84,25 @@ export const GitHubPanel: React.FC<GitHubPanelProps> = ({
           id="commit-message-input"
           className={styles.commitInput}
           placeholder="feat(mvp): floating island & carbon theme..."
-          value={commitMessage}
-          onChange={(e) => onChangeCommitMessage(e.target.value)}
+          value={props.commitMessage}
+          onChange={(e) => props.onChangeCommitMessage(e.target.value)}
         />
       </div>
 
       <div className={styles.buttonStack}>
-        <button type="button" className={styles.fullBtn} onClick={onPull}>
+        <button type="button" className={styles.fullBtn} onClick={props.onPull}>
           Pull
         </button>
-
-        <button type="button" className={styles.fullBtn} onClick={onCommit}>
+        <button type="button" className={styles.fullBtn} onClick={props.onCommit}>
           Commit
         </button>
-
-        <button type="button" className={styles.fullBtn} onClick={onPush}>
+        <button type="button" className={styles.fullBtn} onClick={props.onPush}>
           Push
         </button>
-
         <button
           type="button"
           className={`${styles.fullBtn} ${styles.buildBtn}`}
-          onClick={onBuildApk}
+          onClick={props.onBuildApk}
         >
           Compiler APK
         </button>

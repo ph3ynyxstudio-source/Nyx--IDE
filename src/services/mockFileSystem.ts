@@ -10,96 +10,74 @@ export interface FileNode {
   children?: FileNode[];
 }
 
-export const INITIAL_FILE_TREE: FileNode[] = [
-  {
-    id: "folder-docs",
-    name: "docs",
-    path: "docs",
-    type: "folder",
-    children: [
-      {
-        id: "file-gouvernance",
-        name: "gouvernance.md",
-        path: "docs/gouvernance.md",
-        type: "file",
-        language: "md",
-        content: `# GOUVERNANCE — Nyx IDE\n\n## Périmètre du MVP\n- Explorateur de fichiers local\n- Éditeur de code tactile (CodeMirror 6)\n- Île flottante interactive (Ancrage, Sélection, Copier/Coller)\n- Panneau GitHub (Pull, Commit, Push, Build APK)\n`,
-      },
-      {
-        id: "file-architecture",
-        name: "architecture.md",
-        path: "docs/architecture.md",
-        type: "file",
-        language: "md",
-        content: `# ARCHITECTURE — Nyx IDE\n\n1. UI (React) -> Composants muets\n2. Services (TS) -> Logique métier\n3. Système (Rust/Tauri) -> Stockage sandboxé\n`,
-      },
-    ],
-  },
-  {
-    id: "folder-src",
-    name: "src",
-    path: "src",
-    type: "folder",
-    children: [
-      {
-        id: "folder-components",
-        name: "components",
-        path: "src/components",
-        type: "folder",
-        children: [
-          {
-            id: "file-floating-island",
-            name: "FloatingIsland.tsx",
-            path: "src/components/FloatingIsland/FloatingIsland.tsx",
-            type: "file",
-            language: "tsx",
-            content: `import React from "react";\n\nexport interface IslandConfig {\n  isPinned: boolean;\n  position: { x: number; y: number };\n}\n\nexport function initIsland(defaultPinned = true): IslandConfig {\n  if (defaultPinned) {\n    return {\n      isPinned: true,\n      position: { x: 16, y: 0 },\n    };\n  }\n  return {\n    isPinned: false,\n    position: { x: 24, y: 120 },\n  };\n}\n`,
-          },
-          {
-            id: "file-topbar",
-            name: "TopBar.tsx",
-            path: "src/components/TopBar/TopBar.tsx",
-            type: "file",
-            language: "tsx",
-            content: `export type NavTab = "explorer" | "editor" | "github" | "terminal" | "settings";\n\nexport const NAV_TABS: NavTab[] = [\n  "explorer",\n  "editor",\n  "github",\n  "terminal",\n  "settings",\n];\n`,
-          },
-        ],
-      },
-      {
-        id: "folder-theme",
-        name: "theme",
-        path: "src/theme",
-        type: "folder",
-        children: [
-          {
-            id: "file-variables-css",
-            name: "variables.css",
-            path: "src/theme/variables.css",
-            type: "file",
-            language: "css",
-            content: `:root {\n  --bg-app: #030611;\n  --bg-carbon: #0a0d14;\n  --bg-card: rgba(8, 14, 28, 0.65);\n  --bg-panel: #07131f;\n  --bg-topbar: #050814;\n  --text-main: #d6dbe3;\n  --accent-pin: #38a169;\n  --accent-warn: #d69e2e;\n}\n`,
-          },
-        ],
-      },
-      {
-        id: "file-app-tsx",
-        name: "App.tsx",
-        path: "src/App.tsx",
-        type: "file",
-        language: "tsx",
-        content: `import React, { useState } from "react";\n\nexport function NyxCore() {\n  const [ready, setReady] = useState(true);\n\n  function toggleEngine() {\n    setReady((prev) => {\n      const nextState = !prev;\n      console.log("Nyx Engine:", nextState);\n      return nextState;\n    });\n  }\n\n  return {\n    device: "Nothing Phone (3a)",\n    theme: "Carbone Sombre",\n    ready,\n    toggleEngine,\n  };\n}\n`,
-      },
-    ],
-  },
-  {
-    id: "file-package-json",
-    name: "package.json",
-    path: "package.json",
-    type: "file",
-    language: "json",
-    content: `{\n  "name": "nyx-ide",\n  "version": "0.1.0",\n  "private": true,\n  "target": "android-arm64"\n}\n`,
-  },
-];
+export function detectFileLanguage(path: string): FileLanguage | undefined {
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".tsx") || lower.endsWith(".jsx")) return "tsx";
+  if (lower.endsWith(".ts") || lower.endsWith(".js")) return "ts";
+  if (lower.endsWith(".css")) return "css";
+  if (lower.endsWith(".md")) return "md";
+  if (lower.endsWith(".json")) return "json";
+  return undefined;
+}
+
+function sortNodes(nodes: FileNode[]): FileNode[] {
+  return nodes
+    .map((node) =>
+      node.type === "folder" && node.children
+        ? { ...node, children: sortNodes(node.children) }
+        : node
+    )
+    .sort((a, b) => {
+      if (a.type !== b.type) return a.type === "folder" ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+}
+
+/** Construit l'arborescence hiérarchique à partir des chemins plats de GitHub. */
+export function buildFileTreeFromPaths(paths: string[]): FileNode[] {
+  const root: FileNode[] = [];
+  const folders = new Map<string, FileNode>();
+
+  for (const fullPath of paths) {
+    const parts = fullPath.split("/").filter(Boolean);
+    if (parts.length === 0) continue;
+
+    let currentLevel = root;
+    let currentPath = "";
+
+    for (let i = 0; i < parts.length; i++) {
+      const name = parts[i];
+      currentPath = currentPath ? `${currentPath}/${name}` : name;
+      const isFile = i === parts.length - 1;
+
+      if (isFile) {
+        currentLevel.push({
+          id: `file:${currentPath}`,
+          name,
+          path: currentPath,
+          type: "file",
+          language: detectFileLanguage(currentPath),
+        });
+      } else {
+        let folder = folders.get(currentPath);
+        if (!folder) {
+          folder = {
+            id: `folder:${currentPath}`,
+            name,
+            path: currentPath,
+            type: "folder",
+            children: [],
+          };
+          folders.set(currentPath, folder);
+          currentLevel.push(folder);
+        }
+        currentLevel = folder.children!;
+      }
+    }
+  }
+
+  return sortNodes(root);
+}
 
 export function findFileById(nodes: FileNode[], id: string): FileNode | null {
   for (const node of nodes) {
@@ -159,10 +137,7 @@ export function findSmartBlockRange(
     .sort((a, b) => a.to - a.from - (b.to - b.from));
 
   if (enclosing.length > 0) {
-    if (
-      currentSelection &&
-      currentSelection.from !== currentSelection.to
-    ) {
+    if (currentSelection && currentSelection.from !== currentSelection.to) {
       const larger = enclosing.find(
         (p) => p.from < currentSelection.from || p.to > currentSelection.to
       );
@@ -176,4 +151,11 @@ export function findSmartBlockRange(
   }
 
   return { from: 0, to: text.length };
+}
+
+/** Liste à plat de tous les fichiers de l'arborescence. */
+export function listFiles(nodes: FileNode[]): FileNode[] {
+  return nodes.flatMap((node) =>
+    node.type === "file" ? [node] : listFiles(node.children ?? [])
+  );
 }

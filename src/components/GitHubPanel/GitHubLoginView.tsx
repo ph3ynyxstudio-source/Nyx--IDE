@@ -1,17 +1,26 @@
-import React, { useState } from "react";
+import React from "react";
 import styles from "./GitHubPanel.module.css";
 
 export interface GitHubLoginViewProps {
-  onConnect: (token: string) => void;
+  tokenInput: string;
+  isLoading: boolean;
+  errorMessage: string | null;
+  onChangeTokenInput: (value: string) => void;
+  onSubmit: () => void;
 }
 
-export const GitHubLoginView: React.FC<GitHubLoginViewProps> = ({ onConnect }) => {
-  const [tokenInput, setTokenInput] = useState("");
-  const canSubmit = tokenInput.trim().length > 0;
+export const GitHubLoginView: React.FC<GitHubLoginViewProps> = ({
+  tokenInput,
+  isLoading,
+  errorMessage,
+  onChangeTokenInput,
+  onSubmit,
+}) => {
+  const canSubmit = tokenInput.trim().length > 0 && !isLoading;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (canSubmit) onConnect(tokenInput);
+    if (canSubmit) onSubmit();
   };
 
   return (
@@ -25,22 +34,38 @@ export const GitHubLoginView: React.FC<GitHubLoginViewProps> = ({ onConnect }) =
 
         <input
           type="password"
-          className={styles.tokenInput}
+          className={`${styles.tokenInput} ${errorMessage ? styles.inputError : ""}`}
           placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
           value={tokenInput}
-          onChange={(e) => setTokenInput(e.target.value)}
+          onChange={(e) => onChangeTokenInput(e.target.value)}
+          disabled={isLoading}
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
           aria-label="Personal Access Token GitHub"
+          aria-invalid={errorMessage !== null}
         />
+
+        {errorMessage && (
+          <p className={styles.errorText} role="alert">
+            {errorMessage}
+          </p>
+        )}
 
         <button
           type="submit"
           className={`${styles.fullBtn} ${styles.buildBtn}`}
           disabled={!canSubmit}
+          aria-busy={isLoading}
         >
-          Connecter mon GitHub
+          {isLoading ? (
+            <>
+              <span className={styles.spinner} aria-hidden="true" />
+              Vérification…
+            </>
+          ) : (
+            "Connecter mon GitHub"
+          )}
         </button>
       </form>
     </section>

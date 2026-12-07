@@ -9,34 +9,32 @@ import { FileLanguage } from "../../services/mockFileSystem";
 import styles from "./CodeEditor.module.css";
 
 export interface CodeEditorProps {
-  filePath: string;
+  filePath: string | null;
   language?: FileLanguage;
   code: string;
   onChange: (newCode: string) => void;
   editorRef: React.RefObject<ReactCodeMirrorRef | null>;
   isKeyboardOpen?: boolean;
+  isLoading?: boolean;
+  hasWorkspaceFiles?: boolean;
 }
 
 export const CodeEditor: React.FC<CodeEditorProps> = ({
   filePath,
-  language = "tsx",
+  language,
   code,
   onChange,
   editorRef,
   isKeyboardOpen = false,
+  isLoading = false,
+  hasWorkspaceFiles = false,
 }) => {
   const extensions = useMemo(() => {
-    const baseExtensions = [];
-
-    // Quand le clavier n'est pas ouvert via le bouton de l'île :
-    // inputmode: "none" empêche l'apparition du clavier virtuel Android au toucher,
-    // mais conserve l'éditeur totalement interactif (sélection, déplacement du curseur, copier, coller par dispatch).
-    // Si isKeyboardOpen est true, inputmode: "text" permet la saisie normale avec le clavier.
-    baseExtensions.push(
+    const baseExtensions = [
       EditorView.contentAttributes.of({
         inputmode: isKeyboardOpen ? "text" : "none",
-      })
-    );
+      }),
+    ];
 
     switch (language) {
       case "tsx":
@@ -53,37 +51,60 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         baseExtensions.push(json());
         break;
       default:
-        baseExtensions.push(javascript({ jsx: true, typescript: true }));
         break;
     }
 
     return baseExtensions;
   }, [language, isKeyboardOpen]);
 
+  if (!filePath) {
+    return (
+      <section className={styles.editorContainer} aria-label="Éditeur de code">
+        <div className={styles.emptyState}>
+          <span className={styles.emptyTitle}>
+            {hasWorkspaceFiles ? "Aucun fichier ouvert" : "Éditeur vide"}
+          </span>
+          <p className={styles.emptyHint}>
+            {hasWorkspaceFiles
+              ? "Ouvrez un fichier depuis l'Explorateur pour afficher son contenu."
+              : "Sélectionnez un dépôt dans l'onglet GitHub et lancez un Pull."}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={styles.editorContainer} aria-label="Éditeur de code">
       <div className={styles.fileBanner}>
         <span className={styles.filePath}>{filePath}</span>
-        <span className={styles.langBadge}>{language}</span>
+        {language && <span className={styles.langBadge}>{language}</span>}
       </div>
 
-      <div className={styles.cmWrapper}>
-        <CodeMirror
-          ref={editorRef}
-          value={code}
-          height="100%"
-          theme={oneDark}
-          extensions={extensions}
-          onChange={onChange}
-          basicSetup={{
-            lineNumbers: true,
-            foldGutter: false,
-            highlightActiveLine: true,
-            bracketMatching: true,
-            autocompletion: true,
-          }}
-        />
-      </div>
+      {isLoading ? (
+        <div className={styles.emptyState}>
+          <span className={styles.emptyTitle}>Chargement…</span>
+          <p className={styles.emptyHint}>{filePath}</p>
+        </div>
+      ) : (
+        <div className={styles.cmWrapper}>
+          <CodeMirror
+            ref={editorRef}
+            value={code}
+            height="100%"
+            theme={oneDark}
+            extensions={extensions}
+            onChange={onChange}
+            basicSetup={{
+              lineNumbers: true,
+              foldGutter: false,
+              highlightActiveLine: true,
+              bracketMatching: true,
+              autocompletion: true,
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 };

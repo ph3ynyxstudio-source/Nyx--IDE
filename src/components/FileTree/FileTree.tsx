@@ -4,14 +4,14 @@ import styles from "./FileTree.module.css";
 
 export interface FileTreeProps {
   nodes: FileNode[];
-  activeFileId: string;
+  activeFileId: string | null;
   onSelectFile: (fileId: string) => void;
 }
 
 interface TreeBranchProps {
   node: FileNode;
   depth: number;
-  activeFileId: string;
+  activeFileId: string | null;
   onSelectFile: (fileId: string) => void;
 }
 
@@ -106,17 +106,26 @@ export const FileTree: React.FC<FileTreeProps> = ({
         <span className={styles.workspaceBadge}>Nyx IDE</span>
       </div>
 
-      <ul className={styles.treeList}>
-        {nodes.map((node) => (
-          <TreeBranch
-            key={node.id}
-            node={node}
-            depth={0}
-            activeFileId={activeFileId}
-            onSelectFile={onSelectFile}
-          />
-        ))}
-      </ul>
+      {nodes.length === 0 ? (
+        <div className={styles.emptyState}>
+          <span className={styles.emptyTitle}>Aucun dépôt chargé</span>
+          <p className={styles.emptyHint}>
+            Sélectionnez un dépôt dans l&apos;onglet GitHub et lancez un Pull pour afficher les fichiers.
+          </p>
+        </div>
+      ) : (
+        <ul className={styles.treeList}>
+          {nodes.map((node) => (
+            <TreeBranch
+              key={node.id}
+              node={node}
+              depth={0}
+              activeFileId={activeFileId}
+              onSelectFile={onSelectFile}
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 };

@@ -1,4 +1,5 @@
 const TOKEN_KEY = "githubToken";
+const REPO_KEY = "githubSelectedRepo";
 
 export function loadGithubToken(): string | null {
   try {
@@ -23,7 +24,25 @@ export function saveGithubToken(rawToken: string): string | null {
 export function clearGithubToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REPO_KEY);
   } catch {
     // Stockage indisponible : rien à effacer
+  }
+}
+
+/** Dépôt cible mémorisé (nom complet "owner/repo", donnée non sensible). */
+export function loadSelectedRepo(): string | null {
+  try {
+    return localStorage.getItem(REPO_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedRepo(fullName: string): void {
+  try {
+    localStorage.setItem(REPO_KEY, fullName);
+  } catch {
+    // Stockage indisponible : on ignore
   }
 }

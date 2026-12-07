@@ -8,12 +8,7 @@ import { FloatingIsland } from "./components/FloatingIsland";
 import { GitHubPanel } from "./components/GitHubPanel";
 import { TerminalView } from "./components/TerminalView";
 import { SettingsView } from "./components/SettingsView";
-import {
-  INITIAL_FILE_TREE,
-  FileNode,
-  findFileById,
-  updateFileContent,
-} from "./services/mockFileSystem";
+import { FileNode, findFileById, updateFileContent } from "./services/mockFileSystem";
 import {
   selectSmartBlockInEditor,
   selectAllInEditor,
@@ -26,25 +21,25 @@ import {
   TerminalLog,
   createLog,
 } from "./services/mockGitHubService";
-import { loadGithubToken, saveGithubToken, clearGithubToken } from "./services/githubAuth";
+import { useGithubSession } from "./services/useGithubSession";
+import { useGithubActions } from "./services/useGithubActions";
 import "./App.css";
 
 export function App() {
   const [activeTheme, setActiveTheme] = useState<ThemeName>("carbon");
   const [activeTab, setActiveTab] = useState<ActiveTab>("editor");
-  const [fileTree, setFileTree] = useState<FileNode[]>(INITIAL_FILE_TREE);
-  const [activeFileId, setActiveFileId] = useState<string>("file-app-tsx");
+  const [fileTree, setFileTree] = useState<FileNode[]>([]);
+  const [activeFileId, setActiveFileId] = useState<string | null>(null);
   const [isIslandPinned, setIsIslandPinned] = useState<boolean>(true);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState<boolean>(false);
   const [islandFeedback, setIslandFeedback] = useState<string | null>(null);
   const [clipboardText, setClipboardText] = useState<string>("");
-  const [githubToken, setGithubToken] = useState<string | null>(() => loadGithubToken());
   const [commitMessage, setCommitMessage] = useState<string>("");
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("Ready");
   const [logs, setLogs] = useState<TerminalLog[]>(INITIAL_LOGS);
 
   const editorRef = useRef<ReactCodeMirrorRef | null>(null);
-  const activeFile = findFileById(fileTree, activeFileId) ?? INITIAL_FILE_TREE[1].children![2];
+  const activeFile = activeFileId ? findFileById(fileTree, activeFileId) : null;
 
   useEffect(() => {
     window.history.replaceState({ tab: "editor" }, "");
@@ -72,25 +67,42 @@ export function App() {
     setLogs((prev) => [...prev, createLog(source, message)]);
   };
 
+  const github = useGithubSession((message) => pushLog("GIT", message));
+  const githubActions = useGithubActions({
+    token: github.token,
+    repo: github.selectedRepo,
+    fileTree,
+    setFileTree,
+    setActiveFileId,
+    commitMessage,
+    setCommitMessage,
+    setBuildStatus,
+    log: pushLog,
+  });
+
   const handleSelectFile = (fileId: string) => {
     setActiveFileId(fileId);
     navigateTab("editor");
     const chosen = findFileById(fileTree, fileId);
-    if (chosen) pushLog("FS", `Opened ${chosen.path}`);
-  };
-
-  const handleConnect = (token: string) => {
-    const saved = saveGithubToken(token);
-    if (saved) {
-      setGithubToken(saved);
-      pushLog("GIT", "GitHub account linked (PAT stored locally).");
+    if (chosen) {
+      if (chosen.content === undefined) {
+        void githubActions.loadFile(chosen);
+      } else {
+        pushLog("FS", `Ouvert ${chosen.path}`);
+      }
     }
   };
 
+  const handleSelectRepo = (fullName: string) => {
+    if (fullName !== github.selectedRepo?.fullName) {
+      githubActions.resetWorkspace();
+    }
+    github.selectRepo(fullName);
+  };
+
   const handleDisconnect = () => {
-    clearGithubToken();
-    setGithubToken(null);
-    pushLog("GIT", "GitHub account unlinked.");
+    githubActions.resetWorkspace();
+    github.disconnect();
   };
 
   const handleToggleKeyboard = () => {
@@ -98,7 +110,6 @@ export function App() {
       const next = !prev;
       notifyIsland(next ? "Clavier activé" : "Clavier masqué");
       if (next) {
-        // Donne le focus pour déclencher l'ouverture du clavier virtuel
         setTimeout(() => {
           editorRef.current?.view?.focus();
         }, 50);
@@ -114,7 +125,7 @@ export function App() {
       {activeTab === "explorer" && (
         <FileTree
           nodes={fileTree}
-          activeFileId={activeFile.id}
+          activeFileId={activeFile?.id ?? null}
           onSelectFile={handleSelectFile}
         />
       )}
@@ -122,77 +133,77 @@ export function App() {
       {activeTab === "editor" && (
         <>
           <CodeEditor
-            filePath={activeFile.path}
-            language={activeFile.language}
-            code={activeFile.content ?? ""}
-            onChange={(code) =>
-              setFileTree((prev) => updateFileContent(prev, activeFile.id, code))
-            }
+            filePath={activeFile?.path ?? null}
+            language={activeFile?.language}
+            code={activeFile?.content ?? ""}
+            onChange={(code) => {
+              if (activeFile) {
+                setFileTree((prev) => updateFileContent(prev, activeFile.id, code));
+              }
+            }}
             editorRef={editorRef}
             isKeyboardOpen={isKeyboardOpen}
+            isLoading={githubActions.isLoadingFile}
+            hasWorkspaceFiles={fileTree.length > 0}
           />
-          <FloatingIsland
-            isPinned={isIslandPinned}
-            onTogglePin={() => setIsIslandPinned((p) => !p)}
-            onSelectSmartBlock={() =>
-              notifyIsland(
-                selectSmartBlockInEditor(editorRef.current?.view, activeFile.content ?? "")
-              )
-            }
-            onSelectAll={() =>
-              notifyIsland(
-                selectAllInEditor(editorRef.current?.view, activeFile.content ?? "")
-              )
-            }
-            onCopy={async () => {
-              const res = await copyFromEditor(
-                editorRef.current?.view,
-                activeFile.content ?? ""
-              );
-              setClipboardText(res.copied);
-              notifyIsland(res.label);
-            }}
-            onPaste={async () => {
-              const label = await pasteIntoEditor(editorRef.current?.view, clipboardText);
-              notifyIsland(label);
-            }}
-            onToggleKeyboard={handleToggleKeyboard}
-            isKeyboardOpen={isKeyboardOpen}
-            feedbackText={islandFeedback}
-          />
+          {activeFile && activeFile.content !== undefined && (
+            <FloatingIsland
+              isPinned={isIslandPinned}
+              onTogglePin={() => setIsIslandPinned((p) => !p)}
+              onSelectSmartBlock={() =>
+                notifyIsland(
+                  selectSmartBlockInEditor(editorRef.current?.view, activeFile.content ?? "")
+                )
+              }
+              onSelectAll={() =>
+                notifyIsland(
+                  selectAllInEditor(editorRef.current?.view, activeFile.content ?? "")
+                )
+              }
+              onCopy={async () => {
+                const res = await copyFromEditor(
+                  editorRef.current?.view,
+                  activeFile.content ?? ""
+                );
+                setClipboardText(res.copied);
+                notifyIsland(res.label);
+              }}
+              onPaste={async () => {
+                const label = await pasteIntoEditor(editorRef.current?.view, clipboardText);
+                notifyIsland(label);
+              }}
+              onToggleKeyboard={handleToggleKeyboard}
+              isKeyboardOpen={isKeyboardOpen}
+              feedbackText={islandFeedback}
+            />
+          )}
         </>
       )}
 
       {activeTab === "github" && (
         <GitHubPanel
-          isConnected={githubToken !== null}
-          onConnect={handleConnect}
+          isConnected={github.isConnected}
+          login={{
+            tokenInput: github.tokenInput,
+            isLoading: github.isConnecting,
+            errorMessage: github.authError,
+            onChangeTokenInput: github.changeTokenInput,
+            onSubmit: github.connect,
+          }}
+          userLogin={github.user?.login ?? null}
+          repos={github.repos}
+          selectedRepo={github.selectedRepo}
+          isLoadingRepos={github.isLoadingRepos}
+          reposError={github.reposError}
+          onSelectRepo={handleSelectRepo}
           onDisconnect={handleDisconnect}
           commitMessage={commitMessage}
           onChangeCommitMessage={setCommitMessage}
           buildStatus={buildStatus}
-          onPull={() => {
-            setBuildStatus("Ready");
-            pushLog("GIT", "git pull origin main — Already up to date.");
-          }}
-          onCommit={() => {
-            const msg = commitMessage.trim() || "chore: quick mobile update";
-            setBuildStatus("Committed");
-            setCommitMessage("");
-            pushLog("GIT", `git commit -m "${msg}"`);
-          }}
-          onPush={() => {
-            setBuildStatus("Ready");
-            pushLog("GIT", "git push origin main — Pushed to remote.");
-          }}
-          onBuildApk={() => {
-            setBuildStatus("Building APK...");
-            pushLog("CLOUD", "Triggered GitHub Actions workflow: android-apk.yml");
-            window.setTimeout(() => {
-              setBuildStatus("APK Ready");
-              pushLog("CLOUD", "APK build succeeded: nyx-ide-arm64-debug.apk");
-            }, 1200);
-          }}
+          onPull={githubActions.pull}
+          onCommit={githubActions.commit}
+          onPush={githubActions.push}
+          onBuildApk={githubActions.buildApk}
         />
       )}
 

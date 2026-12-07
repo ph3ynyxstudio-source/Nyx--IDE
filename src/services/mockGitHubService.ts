@@ -4,7 +4,9 @@ export type BuildStatus =
   | "Committed"
   | "Pushing..."
   | "Building APK..."
-  | "APK Ready";
+  | "APK Ready"
+  | "Build Failed"
+  | "Error";
 
 export interface TerminalLog {
   id: string;
@@ -24,18 +26,6 @@ export const INITIAL_LOGS: TerminalLog[] = [
     timestamp: "10:00:01",
     source: "SYS",
     message: "Nyx IDE v0.1.0 initialized — Target: Nothing Phone (3a)",
-  },
-  {
-    id: "log-2",
-    timestamp: "10:00:02",
-    source: "FS",
-    message: "Workspace mounted in local memory sandbox (7 files loaded)",
-  },
-  {
-    id: "log-3",
-    timestamp: "10:00:03",
-    source: "GIT",
-    message: "Branch: main — Working tree clean",
   },
 ];
 
